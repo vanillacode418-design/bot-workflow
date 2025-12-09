@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Kaizen Workflow Builder</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+
+<style>
+:root {
+  --bg: #0b0d13;
+  --panel: #11141c;
+  --panel-2: #151926;
+  --border: #1f2333;
+  --accent: #7c8cff;
+  --text: #e6e7eb;
+  --muted: #9aa0b3;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  font-family: Inter, system-ui, sans-serif;
+  color: var(--text);
+  overflow: hidden;
+}
+
+/* ===== TOP BAR ===== */
+#topbar {
+  height: 56px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+}
+
+#brand {
+  font-weight: 600;
+  letter-spacing: .4px;
+}
+
+#topbar-right {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.icon-btn {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  background: #1a1f2d;
+}
+
+/* ===== LAYOUT ===== */
+#layout {
+  display: flex;
+  height: calc(100vh - 56px);
+}
+
+/* ===== SIDEBAR ===== */
+#sidebar {
+  width: 72px;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 12px;
+  gap: 14px;
+}
+
+.sidebar-icon {
+  width: 42px;
+  height: 42px;
+  background: var(--panel-2);
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* ===== CANVAS ===== */
+#canvas-container {
+  flex: 1;
+  position: relative;
+}
+
+/* grid background */
+#canvas-container::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-size: 40px 40px;
+  background-image:
+    linear-gradient(to right, #151924 1px, transparent 1px),
+    linear-gradient(to bottom, #151924 1px, transparent 1px);
+}
+
+svg {
+  position: relative;
+  z-index: 1;
+}
+
+/* ===== NODE ===== */
+.node rect {
+  fill: #151a2a;
+  stroke: #2e3565;
+  stroke-width: 1.6;
+  rx: 10;
+}
+
+.node:hover rect {
+  stroke: var(--accent);
+}
+
+.node text {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* ===== LINKS ===== */
+.link {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+/* ===== SETTINGS PANEL ===== */
+#settings {
+  position: absolute;
+  top: 56px;
+  right: 0;
+  width: 320px;
+  height: calc(100vh - 56px);
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  padding: 18px;
+  display: none;
+}
+
+#settings h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.setting {
+  margin-bottom: 14px;
+}
+
+.setting label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ===== CONTROLS ===== */
+#controls {
+  position: absolute;
+  bottom: 24px;
+  right: 24px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 8px;
+  display: flex;
+  gap: 8px;
+  z-index: 10;
+}
+
+.control-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: white;
+  cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<!-- ===== TOP BAR ===== -->
+<div id="topbar">
+  <div id="brand">Kaizen · Workflow Builder</div>
+  <div id="topbar-right">
+    <input type="file" id="fileInput" />
+    <div class="icon-btn" onclick="toggleSettings()">⚙</div>
+  </div>
+</div>
+
+<div id="layout">
+
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+    <div class="sidebar-icon">➕</div>
+    <div class="sidebar-icon">🔌</div>
+    <div class="sidebar-icon">🧠</div>
+  </div>
+
+  <!-- CANVAS -->
+  <div id="canvas-container">
+    <svg id="canvas"></svg>
+
+    <div id="controls">
+      <button class="control-btn" onclick="zoomIn()">＋</button>
+      <button class="control-btn" onclick="zoomOut()">－</button>
+      <button class="control-btn" onclick="fit()">⌖</button>
+    </div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div id="settings">
+    <h3>Workflow Settings</h3>
+
+    <div class="setting">
+      <label>Workflow Name</label>
+      <div>AI Voice Recruitment</div>
+    </div>
+
+    <div class="setting">
+      <label>Environment</label>
+      <div>Production</div>
+    </div>
+
+    <div class="setting">
+      <label>Last Updated</label>
+      <div id="lastUpdate">—</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const svg = d3.select("#canvas");
+const g = svg.append("g");
+
+const zoom = d3.zoom()
+  .scaleExtent([0.3, 2])
+  .on("zoom", e => g.attr("transform", e.transform));
+
+svg.call(zoom);
+
+function resize() {
+  svg.attr("width", window.innerWidth - 72)
+     .attr("height", window.innerHeight - 56);
+}
+resize();
+window.onresize = resize;
+
+document.getElementById("fileInput").addEventListener("change", e => {
+  const reader = new FileReader();
+  reader.onload = ev => render(JSON.parse(ev.target.result));
+  reader.readAsText(e.target.files[0]);
+});
+
+function render(json) {
+  g.selectAll("*").remove();
+  document.getElementById("lastUpdate").innerText = new Date().toLocaleString();
+
+  const nodes = json.nodes || [];
+  const links = [];
+
+  if (json.connections) {
+    Object.entries(json.connections).forEach(([s, con]) => {
+      con.main?.flat().forEach(t => links.push({ s, t: t.node }));
+    });
+  }
+
+  const nodeMap = {};
+  nodes.forEach(n => nodeMap[n.name] = n);
+
+  g.selectAll(".link")
+    .data(links)
+    .enter()
+    .append("line")
+    .attr("class", "link");
+
+  const node = g.selectAll(".node")
+    .data(nodes)
+    .enter()
+    .append("g")
+    .attr("class", "node")
+    .attr("transform", d => `translate(${d.position[0]},${d.position[1]})`)
+    .call(d3.drag().on("drag", (e,d) => {
+      d.position[0]+=e.dx;
+      d.position[1]+=e.dy;
+      d3.select(e.sourceEvent.target.parentNode)
+        .attr("transform",`translate(${d.position[0]},${d.position[1]})`);
+      update();
+    }));
+
+  node.append("rect").attr("width",200).attr("height",48);
+  node.append("text").attr("x",14).attr("y",30).text(d=>d.name);
+
+  function update(){
+    g.selectAll(".link")
+      .attr("x1", d => nodeMap[d.s].position[0]+200)
+      .attr("y1", d => nodeMap[d.s].position[1]+24)
+      .attr("x2", d => nodeMap[d.t].position[0])
+      .attr("y2", d => nodeMap[d.t].position[1]+24);
+  }
+  update();
+}
+
+function zoomIn(){ svg.transition().call(zoom.scaleBy,1.2); }
+function zoomOut(){ svg.transition().call(zoom.scaleBy,0.8); }
+function fit(){ svg.transition().call(zoom.transform,d3.zoomIdentity); }
+
+function toggleSettings(){
+  const s = document.getElementById("settings");
+  s.style.display = s.style.display==="block"?"none":"block";
+}
+</script>
+
+</body>
+</html>
